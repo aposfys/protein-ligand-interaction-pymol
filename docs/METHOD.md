@@ -126,7 +126,9 @@ Each of these is a place where a contact analysis can quietly go wrong:
 - **Everything regenerates from source.** The pytest suite asserts the invariants. Cutoffs
   are respected, cofactor and solvent are excluded, the conserved Glu30 anchor is recovered,
   PLIP's findings hold, and downloads retry transient network errors without touching the
-  network in the tests.
+  network in the tests. The classifier is checked at each cutoff, and a full command-line
+  run on the committed structures has to rewrite the contact, comparison and SITE tables
+  unchanged.
 
 ## CLI
 

@@ -58,8 +58,9 @@ This repository is a small, reproducible contact-analysis pipeline. Its discrimi
 residues are cross-checked with PLIP, its blind spots (π-stacking, water-mediated bridges)
 are asserted by tests rather than left implicit, and its binding-site finding is reproduced
 by a different route in a different repository
-([`dhfr-campaign`](https://github.com/aposfys/dhfr-campaign)). It is a teaching and
-verification artefact, not a research contribution.
+([`dhfr-campaign`](https://github.com/aposfys/dhfr-campaign)). A test reruns the command
+line on the committed structures and fails if the contact, comparison or SITE tables in
+`results/` change. It is a teaching and verification artefact, not a research contribution.
 
 ### More
 
