@@ -71,7 +71,7 @@ rather than from geometry alone.
 [PLIP](https://doi.org/10.1093/nar/gkab294) (Adasme et al., *Nucleic Acids Research* 2021)
 is that reference. It protonates the entry internally with OpenBabel, so unlike ProLIF it
 runs on a deposited X-ray file as-is. That matters here because neither structure carries
-explicit hydrogens, and `prolif_residues` refuses both by design.
+explicit hydrogens.
 
 | | Residues with a typed interaction | H-bond | Hydrophobic | Salt bridge | π-stacking | Water bridge |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -146,7 +146,7 @@ src/plinter/
   structures.py   RCSB retrieval and PDB parsing
   download.py     HTTP retrieval with retry and backoff
   chemistry.py    RDKit descriptors from the PDB Chemical Component Dictionary
-  validation.py   SITE-record, PLIP and optional ProLIF comparisons
+  validation.py   SITE-record and PLIP comparisons
   report.py       CSV / JSON / Markdown output
   plots.py        Matplotlib figures
   cli.py          Command-line entry point

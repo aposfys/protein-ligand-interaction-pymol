@@ -1,6 +1,6 @@
 """Checks on the contact detection against other references.
 
-Three references are used, and they are not equally independent.
+Two references are used, and they are not equally independent.
 
 * **PLIP** (Adasme et al., *Nucleic Acids Research* 2021), the de facto standard
   for protein-ligand interaction profiling. It protonates the structure
@@ -13,13 +13,7 @@ Three references are used, and they are not equally independent.
   reproduces both sets exactly, so full recall at 5.0 A is expected by
   construction. It is a consistency check on parsing and residue naming, not
   independent evidence.
-* **ProLIF**, a community interaction-fingerprint library built on RDKit and
-  MDAnalysis. It applies its own geometric criteria, including angular terms
-  this pipeline does not model. It requires explicit hydrogens, which no X-ray
-  entry analysed here carries, so :func:`prolif_residues` raises on the
-  deposited files and is available only for externally protonated input.
-
-None of them is ground truth. The point is to make the differences explicit
+Neither is ground truth. The point is to make the differences explicit
 rather than to claim a single correct answer.
 """
 
@@ -134,66 +128,6 @@ def has_hydrogens(pdb: Path) -> bool:
     return False
 
 
-def prolif_residues(
-    pdb: Path, ligand: str, cutoff: float = 5.0
-) -> tuple[frozenset[str], dict[str, int]]:
-    """Binding-site residues and interaction counts according to ProLIF.
-
-    ProLIF assigns hydrogen bonds and hydrophobic contacts from explicit
-    hydrogens and perceived bond orders. X-ray structures are deposited without
-    hydrogens, and on such a file ProLIF silently degrades to reporting a
-    handful of van der Waals contacts -- which would look like disagreement with
-    this pipeline when it is really an unprepared input.
-
-    Protonate first, for example with ``pdbfixer`` or ``reduce``, and pass the
-    prepared structure here.
-
-    Raises:
-        ValueError: if the structure has no hydrogens, or lacks the ligand.
-    """
-    import MDAnalysis as mda
-    import prolif
-
-    if not has_hydrogens(pdb):
-        raise ValueError(
-            f"{pdb.name} has no explicit hydrogens. ProLIF needs a protonated "
-            "structure; add hydrogens with pdbfixer or reduce first. The "
-            "SITE-record comparison works on the deposited file as-is."
-        )
-
-    universe = mda.Universe(str(pdb))
-
-    ligand_selection = universe.select_atoms(f"resname {ligand.upper()}")
-    if not ligand_selection:
-        raise ValueError(f"ligand {ligand!r} not found in {pdb.name}")
-
-    excluded = " ".join(sorted(NON_PROTEIN))
-    pocket_selection = universe.select_atoms(
-        f"protein and not resname {excluded} and "
-        f"byres (around {cutoff} resname {ligand.upper()})"
-    )
-
-    ligand_mol = prolif.Molecule.from_mda(ligand_selection, force=True)
-    pocket_mol = prolif.Molecule.from_mda(pocket_selection, force=True)
-
-    fingerprint = prolif.Fingerprint()
-    fingerprint.run_from_iterable([ligand_mol], pocket_mol, progress=False)
-    frame = fingerprint.to_dataframe()
-
-    residues: set[str] = set()
-    counts: dict[str, int] = {}
-    for column in frame.columns:
-        _ligand_residue, protein_residue, interaction = column
-        if not bool(frame[column].iloc[0]):
-            continue
-        label = str(protein_residue)
-        # ProLIF labels residues as e.g. "GLU30.A"; drop the chain suffix.
-        residues.add(label.split(".")[0])
-        counts[interaction] = counts.get(interaction, 0) + 1
-
-    return frozenset(residues), counts
-
-
 def compare_to_reference(
     ours: Sequence[str], theirs: frozenset[str], reference: str
 ) -> Agreement:
@@ -248,10 +182,10 @@ def plip_interactions(pdb: Path, ligand: str) -> PlipProfile:
     """Typed protein-ligand interactions according to PLIP.
 
     PLIP protonates the structure internally with OpenBabel and assigns
-    interactions from perceived chemistry, so unlike :func:`prolif_residues` it
-    runs directly on a deposited X-ray entry. That is the whole reason it is
-    here: every structure this project analyses is deposited without hydrogens,
-    which is exactly the input ProLIF refuses.
+    interactions from perceived chemistry, so it runs directly on a deposited
+    X-ray entry. That is the whole reason it is here: every structure this
+    project analyses is deposited without hydrogens, which a profiler that
+    needs explicit hydrogens, such as ProLIF, cannot type.
 
     Two differences from this pipeline are expected and are the informative
     part of the comparison:
@@ -297,6 +231,7 @@ def plip_interactions(pdb: Path, ligand: str) -> PlipProfile:
             ("hydrogen_bond", list(site.hbonds_pdon) + list(site.hbonds_ldon)),
             ("salt_bridge", list(site.saltbridge_lneg) + list(site.saltbridge_pneg)),
             ("pi_stacking", list(site.pistacking)),
+            ("pi_cation", list(site.pication_laro) + list(site.pication_paro)),
             ("water_bridge", list(site.water_bridges)),
             ("halogen_bond", list(site.halogen_bonds)),
         )

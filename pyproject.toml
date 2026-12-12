@@ -22,7 +22,6 @@ dependencies = ["biopython>=1.80"]
 [project.optional-dependencies]
 figures = ["matplotlib>=3.7"]
 chemistry = ["rdkit>=2023.9"]
-validation = ["prolif>=2.0", "MDAnalysis>=2.7"]
 plip = ["plip>=2.3"]
 dev = ["pytest>=7.0", "matplotlib>=3.7", "rdkit>=2023.9", "plip>=2.3", "ruff>=0.6", "mypy>=1.11"]
 
@@ -64,7 +63,7 @@ check_untyped_defs = true
 exclude = ["^tests/"]
 
 [[tool.mypy.overrides]]
-module = ["rdkit.*", "prolif.*", "MDAnalysis.*"]
+module = ["rdkit.*"]
 ignore_missing_imports = true
 
 # RDKit ships partial inline types, but populates Descriptors, Crippen and
