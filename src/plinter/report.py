@@ -39,8 +39,12 @@ def write_rows_csv(rows: Sequence[dict], path: Path) -> Path:
     if not rows:
         path.write_text("", encoding="utf-8")
         return path
+    # Rows need not share keys: a PLIP profile carries a count column only for
+    # the interaction classes it found. Take the union, in first-seen order, so
+    # a class present for the second ligand alone is written rather than raised on.
+    fieldnames = list(dict.fromkeys(key for row in rows for key in row))
     with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(rows)
     return path

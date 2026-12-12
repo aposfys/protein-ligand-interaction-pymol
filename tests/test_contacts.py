@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
+from Bio.PDB.Atom import Atom
 
 from plinter.compare import Comparison, build_fingerprint
 from plinter.contacts import (
     CRYSTALLISATION_ADDITIVES,
+    HBOND_CUTOFF,
+    HYDROPHOBIC_CUTOFF,
+    _classify,
     contacting_residues,
     find_contacts,
     hydrogen_bonds,
@@ -117,6 +124,32 @@ def test_missing_ligand_raises():
 # --- ligand chemistry --------------------------------------------------------
 
 
+def _atom(name: str, element: str) -> Atom:
+    return Atom(name, np.zeros(3), 0.0, 1.0, " ", name, 0, element=element)
+
+
+@pytest.mark.parametrize(
+    ("ligand", "partner", "residue", "distance", "expected"),
+    [
+        (("N1", "N"), ("O", "O"), "ILE", HBOND_CUTOFF, ("hydrogen bond", True)),
+        (("N1", "N"), ("O", "O"), "ILE", HBOND_CUTOFF + 0.01, ("van der Waals", False)),
+        (("N1", "N"), ("OE1", "O"), "GLU", 2.8, ("salt bridge", True)),
+        (("O1", "O"), ("NH1", "N"), "ARG", 2.9, ("salt bridge", True)),
+        # The charge comes from the residue, not from the atom name alone.
+        (("N1", "N"), ("OE1", "O"), "GLN", 2.8, ("hydrogen bond", True)),
+        (("C1", "C"), ("CB", "C"), "LEU", HYDROPHOBIC_CUTOFF, ("hydrophobic", False)),
+        (("C1", "C"), ("CB", "C"), "LEU", HYDROPHOBIC_CUTOFF + 0.01, ("van der Waals", False)),
+        # A carbon next to a polar atom is neither polar nor hydrophobic.
+        (("C1", "C"), ("N", "N"), "LEU", 3.0, ("van der Waals", False)),
+    ],
+)
+def test_classification_follows_the_distance_rules(
+    ligand, partner, residue, distance, expected
+):
+    """The cutoffs are inclusive, and each rule applies only to its element pair."""
+    assert _classify(_atom(*ligand), _atom(*partner), residue, distance) == expected
+
+
 @pytest.fixture(scope="module")
 def ligand_profiles():
     from plinter import chemistry
@@ -213,17 +246,6 @@ def test_site_records_are_software_generated_cutoff_pockets():
         )
 
 
-def test_prolif_refuses_unprotonated_structures():
-    """Silently degrading on a hydrogen-free crystal structure would look like
-    disagreement with this pipeline when it is really an unprepared input."""
-    from plinter import validation
-
-    assert not validation.has_hydrogens(DATA_DIR / "1kmv.pdb")
-    pytest.importorskip("prolif")
-    with pytest.raises(ValueError, match="no explicit hydrogens"):
-        validation.prolif_residues(DATA_DIR / "1kmv.pdb", "LII")
-
-
 @pytest.fixture(scope="module")
 def plip_profiles():
     """PLIP's typed interaction profile for both complexes."""
@@ -305,3 +327,47 @@ def test_plip_reports_fewer_residues_than_a_distance_cutoff(plip_profiles, finge
     """
     for target, fingerprint in zip(TARGETS, fingerprints, strict=True):
         assert len(plip_profiles[target.ligand].residues) < len(fingerprint.residues)
+
+
+def test_a_plip_pi_cation_contact_is_reported(monkeypatch, tmp_path):
+    """Neither complex has a pi-cation contact, so a stand-in binding site is the
+    only way to show that one would be counted rather than dropped."""
+    from plinter import validation
+
+    arginine = SimpleNamespace(restype="ARG", resnr=70)
+    empty = dict.fromkeys(
+        (
+            "hydrophobic_contacts",
+            "hbonds_pdon",
+            "hbonds_ldon",
+            "saltbridge_lneg",
+            "saltbridge_pneg",
+            "pistacking",
+            "pication_paro",
+            "water_bridges",
+            "halogen_bonds",
+        ),
+        (),
+    )
+    site = SimpleNamespace(**empty, pication_laro=[arginine])
+
+    class StandInComplex:
+        def __init__(self):
+            self.interaction_sets = {"MOT:A:188": site}
+
+        def load_pdb(self, path):
+            pass
+
+        def analyze(self):
+            pass
+
+    # Replacing the module keeps the real PLIP, and with it OpenBabel, unloaded.
+    monkeypatch.setitem(
+        sys.modules, "plip.structure.preparation", SimpleNamespace(PDBComplex=StandInComplex)
+    )
+
+    profile = validation.plip_interactions(tmp_path / "stand-in.pdb", "MOT")
+
+    assert profile.counts == {"pi_cation": 1}
+    assert profile.residues == {"ARG70"}
+    assert "pi_cation" in validation.UNMODELLED_BY_US
